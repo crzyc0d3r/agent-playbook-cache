@@ -1,4 +1,4 @@
-# agent-playbook-cache
+# Agent playbook cache
 
 A small, offline comparison of three ways a support agent can answer the same question when the underlying facts change between asks:
 
@@ -19,7 +19,7 @@ This project is an independent, dependency-free implementation of that pattern. 
 Requires Python 3.10 or newer.
 
 ```bash
-pip install -r requirements.txt      # pytest only; the demo itself is standard library
+python -m pip install -r requirements.txt      # pytest only; the demo itself is standard library
 python -m pytest -q
 python -m playbookcache              # the two-turn refund scenario, simulated model
 python -m playbookcache --json       # same, machine-readable
@@ -55,25 +55,7 @@ The semantic cache is the fastest and the only one that is wrong. The playbook a
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    Q[Question] --> E[embed + extract order id]
-    E --> R{Intent router<br/>cosine ≥ threshold?}
-    R -- miss --> P[LLM call 1: plan<br/>which tools, reply template]
-    P --> S[(Playbook store<br/>intent vector + steps)]
-    R -- hit --> S
-    S --> B[rebind entities<br/>to this question]
-    B --> T[Tools: lookup_order,<br/>get_refund_status]
-    P --> T
-    T --> L[(OrderStore<br/>live, mutable)]
-    T --> A[LLM call 2: render reply<br/>from live tool results]
-    A --> OUT[Reply]
-
-    subgraph for comparison
-        SC[Semantic cache:<br/>same router, but stores and<br/>returns the reply text itself] -. hit: 0 calls, 0 tools, stale .-> OUT
-        PA[Plain agent:<br/>no router; plan + answer every time] -. 2 calls, always live .-> OUT
-    end
-```
+![Agent playbook cache · Architecture and data flow](docs/architecture.svg)
 
 Three agents share one base loop (`PlainAgent`). `SemanticCacheAgent` wraps it with a (question → reply) cache keyed on embedding similarity **and order id**, so a reply for one order cannot be returned for another. `PlaybookAgent` wraps it with a (question → plan) cache keyed by similarity, and on a hit rebinds every tool argument to the current order id and supplies the saved reply template to the rendering call. A question without an order id never replays or stores a playbook. Each agent in a run gets its own copy of the backend so the three never share state.
 
@@ -86,7 +68,7 @@ Three agents share one base loop (`PlainAgent`). `SemanticCacheAgent` wraps it w
 | `playbookcache/llm.py` | `SimulatedLLM` (deterministic plan + answer with virtual latency and call accounting) and `OpenAIChatLLM` (same two prompts against an OpenAI-compatible endpoint, key from the environment). |
 | `playbookcache/agents.py` | `PlainAgent`, `SemanticCacheAgent`, `PlaybookAgent` and the `Turn` record (reply, LLM calls, seconds, tool calls, hit/miss, notes). |
 | `playbookcache/scenario.py` | The two-turn refund script, per-agent isolated runs, the correctness judge, and the text report. |
-| `playbookcache/cli.py`, `__main__.py` | `python -m playbookcache` with `--latency`, `--realtime`, `--openai`, `--json`. |
+| `playbookcache/cli.py`, `playbookcache/__main__.py` | `python -m playbookcache` with `--latency`, `--realtime`, `--openai`, `--json`. |
 | `playbookcache/__init__.py` | Exposes the agent, backend, model and scenario APIs. |
 | `tests/test_agents.py` | Agent behavior, entity boundaries, saved reply templates and CLI output. |
 | `tests/test_http_adapter.py` | Mocked HTTP request/response contracts, invalid plans, bounded bodies, safe errors and refused redirects; makes no provider calls. |
